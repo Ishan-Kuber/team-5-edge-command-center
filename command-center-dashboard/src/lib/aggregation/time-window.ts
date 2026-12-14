@@ -84,67 +84,6 @@ export const TIME_WINDOWS = {
   TWENTY_FOUR_HOURS: 24 * 60 * 60 * 1000,
 } as const;
 
-export function aggregateAllTimeWindows(
-  messages: WindowMessage[],
-  currentTime: number = Date.now(),
-): Record<number, TimeWindowMetrics> {
-  const windows = Object.values(TIME_WINDOWS);
-  const result: Record<number, TimeWindowMetrics> = {};
-  for (const windowMs of windows) {
-    result[windowMs] = aggregateByTimeWindow(messages, windowMs, currentTime);
-  }
-  return result;
-}
-
-export function aggregateByDeviceAndWindow(
-  deviceId: string,
-  messages: WindowMessage[],
-  windowMs: number,
-  currentTime: number = Date.now(),
-): TimeWindowMetrics {
-  const deviceMessages = messages.filter((m) => m.deviceId === deviceId);
-  return aggregateByTimeWindow(deviceMessages, windowMs, currentTime);
-}
-
-export function computeDetectionTrend(
-  messages: WindowMessage[],
-  bucketCount: number = 60,
-  windowMs: number = TIME_WINDOWS.ONE_HOUR,
-  currentTime: number = Date.now(),
-): Array<{ timestamp: number; detectionCount: number; avgConfidence: number }> {
-  const windowStart = currentTime - windowMs;
-  const bucketSizeMs = windowMs / bucketCount;
-  const buckets: Array<{ timestamp: number; detections: TelemetryMessage["detections"] }> = [];
-
-  for (let i = 0; i < bucketCount; i++) {
-    buckets.push({
-      timestamp: windowStart + i * bucketSizeMs + bucketSizeMs / 2,
-      detections: [],
-    });
-  }
-
-  for (const message of messages) {
-    if (message.timestamp >= windowStart && message.timestamp <= currentTime) {
-      const bucketIndex = Math.min(
-        Math.floor((message.timestamp - windowStart) / bucketSizeMs),
-        bucketCount - 1,
-      );
-      buckets[bucketIndex].detections.push(...message.detections);
-    }
-  }
-
-  return buckets.map((bucket) => ({
-    timestamp: bucket.timestamp,
-    detectionCount: bucket.detections.length,
-    avgConfidence:
-      bucket.detections.length > 0
-        ? bucket.detections.reduce((sum, d) => sum + d.confidence, 0) /
-          bucket.detections.length
-        : 0,
-  }));
-}
-
-/** Shared metric shape for rollup-backed windows (1h and 24h). */
 export function metricsFromTotals(
   totals: {
     detections: number;

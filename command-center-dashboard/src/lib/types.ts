@@ -74,15 +74,6 @@ export interface Alert {
   acknowledgedBy: string | null;
 }
 
-// Aggregation
-export interface TimeWindowAggregation {
-  windowMs: number;
-  detectionCount: number;
-  detectionRate: number; // per second
-  confidenceDistribution: number[]; // histogram buckets
-  avgConfidence: number;
-}
-
 // Hotspot clustering
 export interface HotspotCluster {
   centroid: { lat: number; lng: number };

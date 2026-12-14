@@ -11,7 +11,7 @@ This audit follows the original implementation plan and excludes tasks explicitl
 | 2 | 2.1 | Exponential reconnect backoff capped at 30 seconds | Implemented |
 | 2 | 5.3 | Haversine hotspot clustering, centroid, counts, confidence scores and contributing devices | Implemented |
 | 3 | 2.3 | MQTT connection, topic subscriptions, parsing, reconnect and status | Implemented; MQTT lifecycle teardown guard retained |
-| 3 | 2.4 | Persistent WebSocket consumer with reconnect and status | Implemented; requires a configured upstream WebSocket URL to exercise |
+| 3 | 2.4 | Persistent WebSocket consumer | Removed; MQTT is the only telemetry path |
 | 3 | 5.1 | Online/offline timeout, configurable FPS warning threshold and status counts | Implemented |
 | 4 | 3.1 | Zustand device state, telemetry buffer, status updates and alert evaluation | Implemented |
 | 5 | 3.2 | 1m/5m/15m/1h/24h aggregations, detection rate, confidence histogram | Implemented |
@@ -40,8 +40,7 @@ The original plan marks the property-based tests as optional (`*`). Those option
 - MQTT uses the secure HiveMQ browser endpoint `wss://broker.hivemq.com:8884/mqtt`, preserving the endpoint used in the user's working setup. The MQTT consumer keeps a harmless error listener on retired clients to absorb late errors during teardown and guards callbacks by client identity.
 - The supplied 5B payload does not provide a stable `device_id`; the adapter therefore groups data by domain. Three domain-level devices are expected from the supplied mock scenarios, not a fixed sensor count.
 - 5B currently omits GPS, actual FPS and source image/frame bytes. 5C labels domain locations as illustrative, latency-derived FPS as estimated, and bounding-box rendering as schematic until those upstream fields are supplied.
-- Telemetry, alert rules and alert history persist in browser localStorage across reloads. This is single-browser persistence, capped at 10,000 telemetry messages/seven days and 2,000 alert records; it is not a centralized multi-user database.
-- The separate WebSocket consumer is implemented, but no WebSocket endpoint was provided in the 5B handoff, so it remains unconfigured by default.
+- Telemetry, alert rules and alert history persist in browser localStorage across reloads. This is single-browser persistence: raw telemetry for the last 15 minutes, per-device rollups for up to seven days, and 2,000 alert records. It is not a centralized multi-user database.
 
 ## Validation performed in this build environment
 

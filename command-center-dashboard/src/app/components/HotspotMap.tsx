@@ -11,9 +11,8 @@ import {
   Tooltip as LeafletTooltip,
   useMap,
 } from "react-leaflet";
-import { Flame, Map as MapIcon, MapPin, Maximize2, Sparkles, X } from "lucide-react";
+import { Flame, Map as MapIcon, MapPin, Maximize2, X } from "lucide-react";
 import { useDashboardStore } from "@/lib/store/dashboardStore";
-import { useDemoStore } from "@/lib/demo/demo-state-store";
 import type { DeviceState, HotspotCluster } from "@/lib/types";
 import { clusterDetections } from "@/lib/map/clustering";
 import L from "leaflet";
@@ -260,7 +259,6 @@ const OSM_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const CARTO_TILES = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 
 export default function HotspotMap() {
-  const isDemoActive = useDemoStore((state) => state.isDemoActive);
   const devices = useDashboardStore((state) => state.devices);
   const deviceList = useMemo(() => Object.values(devices || {}), [devices]);
   const minFpsThreshold = useDashboardStore((state) => state.minFpsThreshold);
@@ -401,22 +399,12 @@ export default function HotspotMap() {
               <Maximize2 className="size-3.5" aria-hidden="true" /> Fit devices
             </button>
           )}
-          {isDemoActive && (
-            <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-              <Sparkles className="size-3" aria-hidden="true" />
-              Simulated Pune fleet
-            </span>
-          )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{hotspotClusters.length} hotspot cluster{hotspotClusters.length === 1 ? "" : "s"}</span>
             <span aria-hidden="true">·</span>
             <span>{mode === "street"
-              ? isDemoActive
-                ? "Simulated Pune GPS coordinates · smooth bounded drift"
-                : "Illustrative domain locations · 5B payload currently contains no GPS coordinates"
-              : isDemoActive
-                ? "Simulated intensity follows dynamic generated detections"
-                : "Relative intensity by device · locations are illustrative until GPS is supplied"}</span>
+              ? "Illustrative domain locations · 5B payload currently contains no GPS coordinates"
+              : "Relative intensity by device · locations are illustrative until GPS is supplied"}</span>
           </div>
         </div>
       </div>

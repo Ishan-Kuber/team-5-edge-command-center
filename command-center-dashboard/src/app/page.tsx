@@ -50,8 +50,6 @@ function formatTimestamp(timestamp: number) {
 }
 
 export default function Home() {
-  // Unified dynamic Pune demo telemetry engine (isolated; feeds dashboard store)
-
   const devices = useDashboardStore((state) => state.devices);
   const minFpsThreshold = useDashboardStore((state) => state.minFpsThreshold);
   const mqttConnected = useDashboardStore((state) => state.mqttConnected);

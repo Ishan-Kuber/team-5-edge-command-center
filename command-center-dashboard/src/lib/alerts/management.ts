@@ -29,10 +29,6 @@ export function silenceRule(
   return { ...rule, silencedUntil: currentTime + validDuration };
 }
 
-export function unsilenceRule(rule: AlertRule): AlertRule {
-  return { ...rule, silencedUntil: null };
-}
-
 export function filterAlerts(alerts: Alert[], filter: AlertFilter): Alert[] {
   return alerts.filter((alert) => {
     if (filter.severities && !filter.severities.includes(alert.severity)) return false;
@@ -62,10 +58,6 @@ export function partitionAlerts(alerts: Alert[]): { unacknowledged: Alert[]; ack
     unacknowledged: alerts.filter((a) => !a.acknowledged),
     acknowledged: alerts.filter((a) => a.acknowledged),
   };
-}
-
-export function sortAlertsByTimestamp(alerts: Alert[], newestFirst: boolean = true): Alert[] {
-  return [...alerts].sort((a, b) => (newestFirst ? b.timestamp - a.timestamp : a.timestamp - b.timestamp));
 }
 
 export function getLatestAlertPerRule(alerts: Alert[]): Alert[] {

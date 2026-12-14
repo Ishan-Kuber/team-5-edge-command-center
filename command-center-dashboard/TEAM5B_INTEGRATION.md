@@ -50,10 +50,9 @@ Edit `.env.local` and restart Next.js after changing values:
 ```dotenv
 NEXT_PUBLIC_MQTT_BROKER_URL=wss://broker.hivemq.com:8884/mqtt
 NEXT_PUBLIC_MQTT_TOPICS=telemetry/edge/team5b/inference,edge/telemetry/#
-NEXT_PUBLIC_WEBSOCKET_URL=
 ```
 
-For a broker running on a LAN host, set the WebSocket URL to that broker's WebSocket listener, e.g. `ws://192.168.1.20:8000/mqtt`. Do not put the TCP port 1883 in the browser URL. If the dashboard is served over HTTPS, the broker must provide WSS; browsers block insecure `ws://` mixed content from HTTPS pages.
+`NEXT_PUBLIC_MQTT_BROKER_URL` is the broker's MQTT-over-WebSocket listener. For a broker on a LAN host, use that listener's URL, e.g. `ws://192.168.1.20:8000/mqtt`. Do not put the TCP port 1883 in the browser URL. If the dashboard is served over HTTPS, the broker must provide WSS; browsers block insecure `ws://` mixed content from HTTPS pages.
 
 ## Payload caveats found in the supplied 5B source
 
@@ -65,7 +64,7 @@ For a broker running on a LAN host, set the WebSocket URL to that broker's WebSo
 
 ## What this dashboard build now does
 
-- Connects directly from the browser to the broker over WebSockets.
+- Connects directly from the browser to the broker over MQTT-over-WebSocket (the only telemetry path).
 - Subscribes to both topic names currently found in the 5B handoff/repository.
 - Normalizes the actual 5B parallel-array payload into dashboard detections.
 - Preserves pseudo-box flags and global class IDs.

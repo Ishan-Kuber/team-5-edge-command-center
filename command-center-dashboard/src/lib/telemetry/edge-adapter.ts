@@ -17,7 +17,7 @@ function toMilliseconds(value: unknown): number {
   if (typeof value === "string") { const parsed = Date.parse(value); if (!Number.isNaN(parsed)) return parsed; }
   return Date.now();
 }
-export function isNativeMessage(data: unknown): data is TelemetryMessage {
+function isNativeMessage(data: unknown): data is TelemetryMessage {
   return isRecord(data) && typeof data.deviceId === "string" && isNum(data.timestamp) &&
     isRecord(data.location) && Array.isArray(data.detections) && isRecord(data.metrics);
 }

@@ -43,19 +43,6 @@ export function evaluateRule(
   };
 }
 
-export function evaluateAllRules(
-  rules: AlertRule[],
-  metrics: RuleMetrics,
-  currentTime: number = Date.now(),
-): Alert[] {
-  const alerts: Alert[] = [];
-  for (const rule of rules) {
-    const alert = evaluateRule(rule, metrics, currentTime);
-    if (alert) alerts.push(alert);
-  }
-  return alerts;
-}
-
 function getMetricValue(rule: AlertRule, metrics: RuleMetrics): number {
   switch (rule.metricType) {
     case "detection_count":
