@@ -1,20 +1,33 @@
+import type { Alert, AlertRule } from "@/lib/types";
+
+/** Metrics the engine needs from a time-window aggregation (see aggregation/time-window.ts). */
+export interface RuleMetrics {
+  detectionCount: number;
+  detectionRate: number;
+  avgConfidence: number;
+  confidenceMin?: number;
+}
+
+export const DEFAULT_DEDUPE_WINDOW_MS = 60_000;
+
+/**
+ * Requirement 5 / Property 10: an alert is generated iff the metric value
+ * satisfies `value <operator> threshold`, and the rule is not silenced.
+ */
 export function evaluateRule(
-  rule: any,
-  metrics: any,
+  rule: AlertRule,
+  metrics: RuleMetrics,
   currentTime: number = Date.now(),
-): any | null {
-  if (rule.silencedUntil && currentTime < rule.silencedUntil) {
-    return null;
-  }
+): Alert | null {
+  if (isRuleSilenced(rule, currentTime)) return null;
 
+  // With no detections there is no confidence to judge, so don't alert on it.
   if (rule.metricType === "confidence" && metrics.detectionCount === 0) return null;
+
   const metricValue = getMetricValue(rule.metricType, metrics);
-  const breached = compareThreshold(metricValue, rule.operator, rule.threshold);
+  if (!compareThreshold(metricValue, rule.operator, rule.threshold)) return null;
 
-  if (!breached) {
-    return null;
-  }
-
+  // Property 11: every generated alert carries the required fields.
   return {
     id: generateId(),
     ruleId: rule.id,
@@ -30,29 +43,27 @@ export function evaluateRule(
 }
 
 export function evaluateAllRules(
-  rules: any[],
-  metrics: any,
+  rules: AlertRule[],
+  metrics: RuleMetrics,
   currentTime: number = Date.now(),
-): any[] {
-  const alerts: any[] = [];
+): Alert[] {
+  const alerts: Alert[] = [];
   for (const rule of rules) {
     const alert = evaluateRule(rule, metrics, currentTime);
-    if (alert) {
-      alerts.push(alert);
-    }
+    if (alert) alerts.push(alert);
   }
   return alerts;
 }
 
-function getMetricValue(metricType: string, metrics: any): number {
+function getMetricValue(metricType: AlertRule["metricType"], metrics: RuleMetrics): number {
   switch (metricType) {
     case "detection_count":
       return metrics.detectionCount;
     case "detection_rate":
       return metrics.detectionRate;
     case "confidence":
-      // A low-confidence alert should fire when any detection in the window
-      // falls below the configured minimum, not only when the average does.
+      // Fire when any detection in the window falls below the minimum,
+      // not only when the average does.
       return metrics.confidenceMin ?? metrics.avgConfidence;
     default:
       return 0;
@@ -61,7 +72,7 @@ function getMetricValue(metricType: string, metrics: any): number {
 
 export function compareThreshold(
   value: number,
-  operator: string,
+  operator: AlertRule["operator"],
   threshold: number,
 ): boolean {
   switch (operator) {
@@ -78,28 +89,34 @@ export function compareThreshold(
   }
 }
 
-export function isRuleSilenced(
-  rule: any,
-  currentTime: number = Date.now(),
-): boolean {
+export function isRuleSilenced(rule: AlertRule, currentTime: number = Date.now()): boolean {
   return rule.silencedUntil !== null && currentTime < rule.silencedUntil;
 }
 
+let idCounter = 0;
 function generateId(): string {
-  return `alert-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  idCounter = (idCounter + 1) % Number.MAX_SAFE_INTEGER;
+  return `alert-${Date.now()}-${idCounter}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/**
+ * Drops repeat alerts for the same rule and device that fall within
+ * `dedupeWindowMs` of the last alert kept for that pair. Input order is kept.
+ */
 export function deduplicateAlerts(
-  alerts: any[],
-  dedupeWindowMs: number = 60000,
-): any[] {
-  const seen = new Set<string>();
-  return alerts.filter((alert) => {
-    const key = `${alert.ruleId}`;
-    if (seen.has(key)) {
-      return false;
+  alerts: Alert[],
+  dedupeWindowMs: number = DEFAULT_DEDUPE_WINDOW_MS,
+): Alert[] {
+  const lastKept = new Map<string, number>();
+  const result: Alert[] = [];
+  for (const alert of alerts) {
+    const key = `${alert.ruleId}::${alert.deviceId ?? ""}`;
+    const previous = lastKept.get(key);
+    if (previous !== undefined && Math.abs(alert.timestamp - previous) < dedupeWindowMs) {
+      continue;
     }
-    seen.add(key);
-    return true;
-  });
+    lastKept.set(key, alert.timestamp);
+    result.push(alert);
+  }
+  return result;
 }

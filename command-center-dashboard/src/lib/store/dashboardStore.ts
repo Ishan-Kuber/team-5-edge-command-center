@@ -2,6 +2,13 @@ import { create } from "zustand";
 import type { TelemetryMessage, Alert, AlertRule, DeviceState } from "../types";
 import { aggregateByTimeWindow, TIME_WINDOWS, type TimeWindowMetrics } from "../aggregation/time-window";
 import { evaluateRule } from "../alerts/engine";
+import {
+  DEFAULT_MIN_FPS,
+  DEFAULT_OFFLINE_TIMEOUT_MS,
+  MAX_OFFLINE_TIMEOUT_MS,
+  MIN_OFFLINE_TIMEOUT_MS,
+} from "../devices/monitor";
+import { deriveDeviceStates } from "../devices/derive";
 import { acknowledgeAlert as ackAlert, silenceRule as silRule, countUnacknowledgedAlerts } from "../alerts/management";
 
 interface DashboardStore {
@@ -50,7 +57,7 @@ function persistState(state: Pick<DashboardStore, "telemetryBuffer" | "alertRule
 }
 
 export const useDashboardStore = create<DashboardStore>((set, get) => ({
-  mqttConnected: false, wsConnected: false, devices: {}, offlineTimeoutMs: 15_000, minFpsThreshold: 20,
+  mqttConnected: false, wsConnected: false, devices: {}, offlineTimeoutMs: DEFAULT_OFFLINE_TIMEOUT_MS, minFpsThreshold: DEFAULT_MIN_FPS,
   telemetryBuffer: [], maxBufferSize: 10_000, aggregations: {},
   selectedTimeWindow: TIME_WINDOWS.ONE_MINUTE, alertRules: [], alerts: [], maxAlertHistory: 2_000,
   setMqttConnected: (v) => set({ mqttConnected: v }),
@@ -61,7 +68,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
     set({ minFpsThreshold: next });
   },
   setOfflineTimeoutMs: (value) => {
-    const next = Math.max(5_000, Math.min(300_000, value));
+    const next = Math.max(MIN_OFFLINE_TIMEOUT_MS, Math.min(MAX_OFFLINE_TIMEOUT_MS, value));
     if (typeof window !== "undefined") window.localStorage.setItem("command-center-offline-timeout", String(next));
     set({ offlineTimeoutMs: next });
   },
@@ -70,32 +77,33 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
     try {
       const configuredFps = Number(window.localStorage.getItem("command-center-min-fps"));
       const configuredTimeout = Number(window.localStorage.getItem("command-center-offline-timeout"));
-      if (Number.isFinite(configuredFps) && configuredFps > 0) set({ minFpsThreshold: configuredFps });
-      if (Number.isFinite(configuredTimeout) && configuredTimeout >= 5_000) set({ offlineTimeoutMs: configuredTimeout });
+      const minFpsThreshold = Number.isFinite(configuredFps) && configuredFps > 0 ? configuredFps : get().minFpsThreshold;
+      const offlineTimeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout >= MIN_OFFLINE_TIMEOUT_MS
+        ? configuredTimeout
+        : get().offlineTimeoutMs;
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
+      if (!raw) {
+        set({ minFpsThreshold, offlineTimeoutMs });
+        return;
+      }
       const saved = JSON.parse(raw) as { version?: number; telemetry?: TelemetryMessage[]; alertRules?: AlertRule[]; alerts?: Alert[] };
-      if (saved.version !== 1) return;
-      const cutoff = Date.now() - HISTORY_RETENTION_MS;
+      if (saved.version !== 1) {
+        set({ minFpsThreshold, offlineTimeoutMs });
+        return;
+      }
+      const now = Date.now();
+      const cutoff = now - HISTORY_RETENTION_MS;
       const telemetry = Array.isArray(saved.telemetry)
         ? saved.telemetry.filter((message) => Number.isFinite(message.timestamp) && message.timestamp >= cutoff).slice(-10_000)
         : [];
-      const devices: Record<string, DeviceState> = {};
-      for (const message of telemetry) {
-        const count = message.detections.length;
-        const deviceDetections = telemetry.filter((item) => item.deviceId === message.deviceId && item.timestamp >= Date.now() - 24 * 60 * 60 * 1000).flatMap((item) => item.detections);
-        const avgConfidence = deviceDetections.length ? deviceDetections.reduce((sum, detection) => sum + detection.confidence, 0) / deviceDetections.length : 0;
-        devices[message.deviceId] = {
-          deviceId: message.deviceId, status: Date.now() - message.timestamp <= 15_000 ? "online" : "offline",
-          lastSeen: message.timestamp, fps: message.metrics.fps, latencyMs: message.metrics.latencyMs,
-          location: message.location, detections: message.detections, detectionCount: deviceDetections.length || count, avgConfidence,
-          locationSource: message.locationSource, fpsSource: message.fpsSource,
-        };
-      }
       const aggregations: Record<number, TimeWindowMetrics> = {};
-      for (const windowMs of WINDOWS) aggregations[windowMs] = aggregateByTimeWindow(telemetry, windowMs);
+      for (const windowMs of WINDOWS) aggregations[windowMs] = aggregateByTimeWindow(telemetry, windowMs, now);
       set({
-        telemetryBuffer: telemetry, devices, aggregations,
+        minFpsThreshold,
+        offlineTimeoutMs,
+        telemetryBuffer: telemetry,
+        devices: deriveDeviceStates(telemetry, now, offlineTimeoutMs),
+        aggregations,
         alertRules: Array.isArray(saved.alertRules) ? saved.alertRules : [],
         alerts: Array.isArray(saved.alerts) ? saved.alerts.slice(-2_000) : [],
       });

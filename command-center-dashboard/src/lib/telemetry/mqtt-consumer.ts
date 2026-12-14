@@ -36,7 +36,7 @@ export class MqttConsumer extends BaseTelemetryConsumer {
       // especially important during React Strict Mode's setup/cleanup cycle.
       if (this.client !== client) return;
 
-      client.subscribe(this.topics, { qos: 0 }, (err) => {
+      client.subscribe(this.topics, { qos: 1 }, (err) => {
         if (this.client !== client) return;
         if (err) {
           this.handleError(err);

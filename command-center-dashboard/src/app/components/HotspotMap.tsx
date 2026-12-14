@@ -120,10 +120,12 @@ function DeviceDetailsDrawer({
   device,
   drawerRef,
   onClose,
+  minFpsThreshold,
 }: {
   device: DeviceState;
   drawerRef: React.RefObject<HTMLElement | null>;
   onClose: () => void;
+  minFpsThreshold: number;
 }) {
   const detections = device.detections ?? [];
   const lastSeenDate = Number.isFinite(device.lastSeen) ? new Date(device.lastSeen) : null;
@@ -517,7 +519,7 @@ export default function HotspotMap() {
               onClick={closeDetails}
               className="absolute inset-0 z-[690] bg-black/25"
             />
-            <DeviceDetailsDrawer device={selectedDevice} drawerRef={drawerRef} onClose={closeDetails} />
+            <DeviceDetailsDrawer device={selectedDevice} drawerRef={drawerRef} onClose={closeDetails} minFpsThreshold={minFpsThreshold} />
           </>
         )}
       </div>

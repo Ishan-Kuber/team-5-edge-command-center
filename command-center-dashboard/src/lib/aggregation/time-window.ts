@@ -1,4 +1,7 @@
-const BASE_DELAY_MS = 1000;
+import type { TelemetryMessage } from "@/lib/types";
+
+/** The fields aggregation needs from a stored telemetry message. */
+export type WindowMessage = Pick<TelemetryMessage, "timestamp" | "deviceId" | "detections">;
 
 export interface TimeWindowMetrics {
   windowMs: number;
@@ -13,12 +16,13 @@ export interface TimeWindowMetrics {
 }
 
 export function aggregateByTimeWindow(
-  messages: any[],
+  messages: WindowMessage[],
   windowMs: number,
   currentTime: number = Date.now(),
 ): TimeWindowMetrics {
   const windowStart = currentTime - windowMs;
-  const inWindow = messages.filter((m) => m.timestamp >= windowStart);
+  // Property 7: count only detections with timestamps in [currentTime - W, currentTime].
+  const inWindow = messages.filter((m) => m.timestamp >= windowStart && m.timestamp <= currentTime);
   const allDetections = inWindow.flatMap((m) => m.detections);
 
   const detectionCount = allDetections.length;
@@ -74,7 +78,7 @@ export const TIME_WINDOWS = {
 } as const;
 
 export function aggregateAllTimeWindows(
-  messages: any[],
+  messages: WindowMessage[],
   currentTime: number = Date.now(),
 ): Record<number, TimeWindowMetrics> {
   const windows = Object.values(TIME_WINDOWS);
@@ -87,7 +91,7 @@ export function aggregateAllTimeWindows(
 
 export function aggregateByDeviceAndWindow(
   deviceId: string,
-  messages: any[],
+  messages: WindowMessage[],
   windowMs: number,
   currentTime: number = Date.now(),
 ): TimeWindowMetrics {
@@ -96,14 +100,14 @@ export function aggregateByDeviceAndWindow(
 }
 
 export function computeDetectionTrend(
-  messages: any[],
+  messages: WindowMessage[],
   bucketCount: number = 60,
   windowMs: number = TIME_WINDOWS.ONE_HOUR,
   currentTime: number = Date.now(),
 ): Array<{ timestamp: number; detectionCount: number; avgConfidence: number }> {
   const windowStart = currentTime - windowMs;
   const bucketSizeMs = windowMs / bucketCount;
-  const buckets: Array<{ timestamp: number; detections: any[] }> = [];
+  const buckets: Array<{ timestamp: number; detections: TelemetryMessage["detections"] }> = [];
 
   for (let i = 0; i < bucketCount; i++) {
     buckets.push({
