@@ -12,6 +12,8 @@ export interface TimeWindowMetrics {
   confidenceMin: number;
   confidenceMax: number;
   topConfidences: number[];
+  /** Detections per class label within the window (drives class-count rules). */
+  classCounts: Record<string, number>;
   timestamp: number;
 }
 
@@ -39,6 +41,10 @@ export function aggregateByTimeWindow(
   const confidenceMax = confidences.length > 0 ? Math.max(...confidences) : 0;
   const topConfidences = confidences.sort((a, b) => b - a).slice(0, 5);
   const histogram = computeHistogram(confidences, 10);
+  const classCounts: Record<string, number> = {};
+  for (const detection of allDetections) {
+    classCounts[detection.classLabel] = (classCounts[detection.classLabel] ?? 0) + 1;
+  }
 
   return {
     windowMs,
@@ -49,6 +55,7 @@ export function aggregateByTimeWindow(
     confidenceMin,
     confidenceMax,
     topConfidences,
+    classCounts,
     timestamp: currentTime,
   };
 }
@@ -135,4 +142,33 @@ export function computeDetectionTrend(
           bucket.detections.length
         : 0,
   }));
+}
+
+/** Shared metric shape for rollup-backed windows (1h and 24h). */
+export function metricsFromTotals(
+  totals: {
+    detections: number;
+    confidenceSum: number;
+    histogram: number[];
+    classCounts: Record<string, number>;
+  },
+  windowMs: number,
+  currentTime: number = Date.now(),
+): TimeWindowMetrics {
+  const detectionCount = totals.detections;
+  // Rollups keep histogram buckets, not raw values, so the lowest confidence
+  // is reported as the lower bound of the lowest populated bucket.
+  const lowestBucket = totals.histogram.findIndex((count) => count > 0);
+  return {
+    windowMs,
+    detectionCount,
+    detectionRate: detectionCount / (windowMs / 1000),
+    confidenceDistribution: [...totals.histogram],
+    avgConfidence: detectionCount > 0 ? totals.confidenceSum / detectionCount : 0,
+    confidenceMin: lowestBucket >= 0 ? lowestBucket / totals.histogram.length : 0,
+    confidenceMax: 0,
+    topConfidences: [],
+    classCounts: { ...totals.classCounts },
+    timestamp: currentTime,
+  };
 }

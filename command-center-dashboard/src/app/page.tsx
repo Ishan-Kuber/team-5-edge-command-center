@@ -10,13 +10,12 @@ import {
   MapPin,
   Radio,
   Signal,
-  Wifi,
 } from "lucide-react";
 import DetectionChart from "./components/DetectionChart";
 import ConfidenceHistogram from "./components/ConfidenceHistogram";
 import dynamic from "next/dynamic";
 import { TIME_WINDOWS } from "@/lib/aggregation/time-window";
-import { hasMqttConfig, hasWebSocketConfig } from "./connection-config";
+import { hasMqttConfig } from "./connection-config";
 
 const HotspotMap = dynamic(() => import("./components/HotspotMap"), {
   ssr: false,
@@ -56,7 +55,6 @@ export default function Home() {
   const devices = useDashboardStore((state) => state.devices);
   const minFpsThreshold = useDashboardStore((state) => state.minFpsThreshold);
   const mqttConnected = useDashboardStore((state) => state.mqttConnected);
-  const wsConnected = useDashboardStore((state) => state.wsConnected);
   const alerts = useDashboardStore((state) => state.alerts);
   const selectedTimeWindow = useDashboardStore((state) => state.selectedTimeWindow);
   const aggregation = useDashboardStore((state) => state.aggregations[state.selectedTimeWindow]);
@@ -128,7 +126,6 @@ export default function Home() {
           </div>
           <div className="flex flex-wrap gap-2">
             <ConnectionCard label="MQTT" connected={mqttConnected} configured={hasMqttConfig} icon={Radio} />
-            <ConnectionCard label="WebSocket" connected={wsConnected} configured={hasWebSocketConfig} icon={Wifi} />
           </div>
         </section>
 

@@ -4,40 +4,57 @@ A Next.js / React / TypeScript operations dashboard for Team 5B edge inference t
 
 ## Run
 
-```powershell
-npm install
-npm run dev
+```bash
+npm ci
+npm run dev        # http://localhost:3000
 ```
 
-Open `http://localhost:3000`.
+Verification:
 
-## MQTT integration
+```bash
+npm test           # unit tests (Vitest)
+npm run lint       # ESLint
+npm run build      # production build (needs internet for Google Fonts)
+```
 
-The browser connects to HiveMQ over secure MQTT-over-WebSocket at `wss://broker.hivemq.com:8884/mqtt` and subscribes to:
+## Configuration
 
-- `telemetry/edge/team5b/inference` (the supplied 5B emitter's actual default)
-- `edge/telemetry/#` (covers the alternate topic in the 5B handoff)
+Copy `.env.example` to `.env.local` to override defaults. Restart Next.js after any change; `NEXT_PUBLIC_*` values are read at build time.
 
-The supplied `.env.local` preserves this working secure endpoint. Restart Next.js after changing environment values. See [TEAM5B_INTEGRATION.md](./TEAM5B_INTEGRATION.md) for exact 5B run commands and payload details.
+| Variable | Default | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_MQTT_BROKER_URL` | `wss://broker.hivemq.com:8884/mqtt` | Browser MQTT-over-WebSocket endpoint (must be `ws://` or `wss://`) |
+| `NEXT_PUBLIC_MQTT_TOPICS` | `telemetry/edge/team5b/inference,edge/telemetry/#` | Comma-separated topics. Pending 5B confirmation (see TEAM5B_INTEGRATION.md) |
 
-## Implemented dashboard capabilities
+The dashboard uses MQTT only. There is no separate raw WebSocket telemetry path.
 
-- MQTT and optional independent WebSocket consumers with exponential reconnect backoff.
-- Guarded MQTT client teardown to ignore late errors from intentionally retired clients.
-- 5B payload normalization, detection overlays, pseudo-box handling, and explicit source-quality labels.
-- Live device inventory, configurable offline timeout and minimum FPS warning threshold.
-- Detection aggregation, rate indicator, confidence histogram, and configurable time windows.
-- Leaflet device map, hotspot clusters, cluster details, map zoom/fit, and tile-provider fallback.
-- Alert rules for aggregate detection count, per-device detection rate, and minimum detection confidence; alert history, notification toast, acknowledgment, silence, filtering, and deletion.
-- Detection and confidence trend charts for 1h, 6h, 24h and 7d, with per-device filtering.
-- Browser-local persistence for telemetry history, alert rules, and alert records across page reloads.
+## Dashboard capabilities
+
+- MQTT consumer with exponential reconnect backoff, capped at 30 seconds, and a retry button.
+- 5B payload normalization (parallel arrays to detections), pseudo-box handling and source-quality labels.
+- Device inventory with online/offline state (configurable timeout, 5 to 300 s) and a minimum FPS warning (default 10).
+- Aggregation over 1m, 5m, 15m, 1h and 24h, with detection rate and a confidence histogram.
+- Leaflet map: device markers, hotspot clusters with details, "Fit devices" control. The map fits to devices once when they first appear and then only when you press Fit, so your zoom and pan are kept. The basemap does not repeat horizontally.
+- Alert rules for detection count, per-device detection rate, minimum confidence and per-class count (for example, any `dead_crop` or `short`). Alerts can be acknowledged (recorded against the operator name set in Settings), silenced (15 min to 24 h), filtered and deleted.
+- History charts for 1h, 6h, 24h and 7d, with per-device filtering, backed by rollups.
+
+## Data retention (browser-local)
+
+Everything is stored in this browser's localStorage, not a shared database.
+
+- **Raw telemetry**: kept in memory (up to 10,000 messages) for the 1m, 5m and 15m windows. Only the last 15 minutes (up to 3,000 messages) are saved across reloads.
+- **Rollups**: per-device totals in 1-minute buckets for 6 hours, then 15-minute buckets for up to 7 days. These back the 1h and 24h aggregates, device 24-hour statistics and the history charts. They survive reloads.
+- **Alerts**: up to 2,000 records and all rules.
+- Saves are throttled to one every 5 seconds.
+
+Sizes are bounded to fit typical localStorage quotas of about 5 MB. Rule windows of 1 hour or more use rollups. The "lowest confidence" metric is computed from the raw buffer, so after a reload it covers only the last 15 minutes.
 
 ## Known upstream limitations
 
-The supplied Team 5B payload does not include stable physical `device_id`, GPS coordinates, actual FPS, or source image/frame bytes. The dashboard therefore uses domain-level synthetic IDs, clearly labelled illustrative map positions, latency-derived estimated FPS, and schematic box overlays until 5B supplies those fields. These are not represented as real measurements.
+The supplied Team 5B payload does not include a stable `device_id`, GPS coordinates, measured FPS or frame images. The dashboard therefore uses domain-level IDs, labelled illustrative map positions, latency-derived FPS and schematic box overlays until 5B's payload changes land. See the Team 5B request for the full list.
 
-Browser-local persistence is single-browser storage, not a centralized multi-user database. It retains up to 10,000 telemetry messages (up to seven days) and 2,000 alerts/rules. Centralized retention and multi-operator acknowledgments require a backend service.
+Browser-local storage is not a multi-user database. Centralized retention and shared acknowledgments need a backend service.
 
-## Validation note
+## Tests
 
-Source syntax was checked across all TypeScript/TSX files. A full Next.js build, ESLint run, and semantic TypeScript check still need to be run in an environment where `npm ci` can download the locked dependencies. The current build environment could not reach the npm registry, so those checks are not claimed as passed.
+`tests/unit/` covers backoff, time-window aggregation, the histogram, alert evaluation and silencing, deduplication, acknowledgment, filtering, device status, clustering, the 5B adapter, rollups, and store behaviour (rule deletion, class-count rules, per-device stats, throughput).

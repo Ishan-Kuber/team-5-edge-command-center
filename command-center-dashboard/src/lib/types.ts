@@ -50,7 +50,9 @@ export interface DeviceState {
 export interface AlertRule {
   id: string;
   name: string;
-  metricType: "detection_count" | "confidence" | "detection_rate";
+  metricType: "detection_count" | "confidence" | "detection_rate" | "class_count";
+  /** Required when metricType is "class_count", e.g. "dead_crop" or "short". */
+  classLabel?: string;
   deviceId?: string;
   operator: "gt" | "lt" | "gte" | "lte";
   threshold: number;
@@ -123,8 +125,3 @@ export interface MqttConsumerConfig {
   connectTimeoutMs?: number;
 }
 
-export interface WebSocketConsumerConfig {
-  url: string;
-  reconnectMaxInterval: number;
-  connectTimeoutMs?: number;
-}

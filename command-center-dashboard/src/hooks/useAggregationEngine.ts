@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useNow } from "@/hooks/useNow";
 import { useDashboardStore } from "../lib/store/dashboardStore";
 import { TIME_WINDOWS } from "../lib/aggregation/time-window";
 import {
@@ -43,7 +44,7 @@ export function useAlertStats() {
   );
   return useMemo(() => {
     const bySeverity = countAlertsBySeverity(alerts);
-    const { acknowledged, unacknowledged } = partitionAlerts(alerts);
+    const { acknowledged } = partitionAlerts(alerts);
     return {
       total: alerts.length,
       unacknowledged: unacknowledgedCount,
@@ -113,10 +114,11 @@ export function useConfidenceDistribution() {
 export function useDetectionTrend() {
   const buffer = useDashboardStore((s) => s.telemetryBuffer);
   const selectedWindow = useDashboardStore((s) => s.selectedTimeWindow);
+  const now = useNow();
 
   return useMemo(() => {
     if (!buffer.length) return [];
-    const windowStart = Date.now() - selectedWindow;
+    const windowStart = now - selectedWindow;
     const filtered = buffer.filter((m) => m.timestamp >= windowStart);
     if (!filtered.length) return [];
 
@@ -140,15 +142,15 @@ export function useDetectionTrend() {
     }
 
     return buckets;
-  }, [buffer, selectedWindow]);
+  }, [buffer, selectedWindow, now]);
 }
 
 export function useDeviceStatus() {
   const devices = useDashboardStore((s) => s.devices);
   const offlineTimeout = useDashboardStore((s) => s.offlineTimeoutMs);
+  const now = useNow();
 
   return useMemo(() => {
-    const now = Date.now();
     const online = Object.values(devices).filter((d) => {
       if (d.status === "offline") return false;
       if (now - d.lastSeen > offlineTimeout) return false;
@@ -159,7 +161,7 @@ export function useDeviceStatus() {
       offline: Object.keys(devices).length - online.length,
       total: Object.keys(devices).length,
     };
-  }, [devices, offlineTimeout]);
+  }, [devices, offlineTimeout, now]);
 }
 
 export function getWindowLabel(windowMs: number): string {

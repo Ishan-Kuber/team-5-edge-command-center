@@ -10,7 +10,7 @@ export function useDemoTelemetry() {
   const mockIntervalMs = useDemoStore((state) => state.mockIntervalMs);
   const tickDemoTimer = useDemoStore((state) => state.tickDemoTimer);
   const processTelemetry = useDashboardStore((state) => state.processTelemetry);
-  const liveFeed = useDashboardStore((state) => state.mqttConnected || state.wsConnected);
+  const liveFeed = useDashboardStore((state) => state.mqttConnected);
 
   // Telemetry emission interval
   useEffect(() => {

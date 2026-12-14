@@ -11,7 +11,7 @@ import {
   Tooltip as LeafletTooltip,
   useMap,
 } from "react-leaflet";
-import { Flame, Map as MapIcon, MapPin, Sparkles, X } from "lucide-react";
+import { Flame, Map as MapIcon, MapPin, Maximize2, Sparkles, X } from "lucide-react";
 import { useDashboardStore } from "@/lib/store/dashboardStore";
 import { useDemoStore } from "@/lib/demo/demo-state-store";
 import type { DeviceState, HotspotCluster } from "@/lib/types";
@@ -217,19 +217,47 @@ function DeviceDetailsDrawer({
 }
 
 
-function MapViewport({ devices }: { devices: DeviceState[] }) {
+/**
+ * Fits the map to the reporting devices once, when they first appear, and
+ * again only when the operator presses "Fit devices" (fitRequest changes).
+ * It must NOT refit on every telemetry update: the device list changes on
+ * each message, and refitting snapped the user's zoom and pan back instantly.
+ */
+function MapViewport({ devices, fitRequest }: { devices: DeviceState[]; fitRequest: number }) {
   const map = useMap();
+  const hasFitted = useRef(false);
+  const lastFitRequest = useRef(fitRequest);
+
   useEffect(() => {
+    const explicitRequest = fitRequest !== lastFitRequest.current;
+    lastFitRequest.current = fitRequest;
     if (devices.length === 0) return;
+    if (hasFitted.current && !explicitRequest) return;
+
+    hasFitted.current = true;
     if (devices.length === 1) {
       map.setView([devices[0].location.lat, devices[0].location.lng], Math.max(map.getZoom(), 12));
       return;
     }
     const bounds = L.latLngBounds(devices.map((device) => [device.location.lat, device.location.lng] as [number, number]));
     map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
-  }, [devices, map]);
+  }, [devices, fitRequest, map]);
   return null;
 }
+
+// Stops the basemap repeating horizontally ("looping world") and keeps the
+// view inside one world. Latitude is clamped to Web Mercator's valid range.
+const WORLD_BOUNDS: [[number, number], [number, number]] = [[-85, -180], [85, 180]];
+// Zoom-out cap. Below this level the basemap requests very many tiles, which
+// triggers rate limits and tile errors, and the view is no longer useful.
+const MIN_MAP_ZOOM = 4;
+const MAX_MAP_ZOOM = 18;
+// Tile failures are counted over a rolling window. A handful of failed
+// requests (rate limits, network blips) must not disable the basemap.
+const TILE_ERROR_WINDOW_MS = 30_000;
+const TILE_ERROR_THRESHOLD = 20;
+const OSM_TILES = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const CARTO_TILES = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
 
 export default function HotspotMap() {
   const isDemoActive = useDemoStore((state) => state.isDemoActive);
@@ -239,9 +267,22 @@ export default function HotspotMap() {
   const [mode, setMode] = useState<MapMode>("street");
   const [selectedCluster, setSelectedCluster] = useState<HotspotCluster | null>(null);
   const [tileProvider, setTileProvider] = useState<"osm" | "carto" | "failed">("osm");
+  const tileErrorTimes = useRef<number[]>([]);
+  // Switch provider only after repeated errors. The tile layer itself is never
+  // unmounted, so it recovers as soon as tiles load again.
+  const handleTileError = useCallback(() => {
+    const now = Date.now();
+    const recent = tileErrorTimes.current.filter((time) => now - time < TILE_ERROR_WINDOW_MS);
+    recent.push(now);
+    tileErrorTimes.current = recent;
+    if (recent.length < TILE_ERROR_THRESHOLD) return;
+    tileErrorTimes.current = [];
+    setTileProvider((current) => (current === "osm" ? "carto" : current === "carto" ? "failed" : current));
+  }, []);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [hoveredDeviceId, setHoveredDeviceId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [fitRequest, setFitRequest] = useState(0);
   const drawerRef = useRef<HTMLElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -351,6 +392,15 @@ export default function HotspotMap() {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {mode === "street" && (
+            <button
+              type="button"
+              onClick={() => setFitRequest((value) => value + 1)}
+              className="inline-flex min-h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Maximize2 className="size-3.5" aria-hidden="true" /> Fit devices
+            </button>
+          )}
           {isDemoActive && (
             <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
               <Sparkles className="size-3" aria-hidden="true" />
@@ -374,15 +424,26 @@ export default function HotspotMap() {
       <div className="relative z-0 isolate h-[500px] min-w-0 w-full overflow-hidden rounded-lg border border-border bg-background">
         {mode === "street" ? (
           <>
-            <MapContainer center={defaultCenter} zoom={12} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
-              <MapViewport devices={locatedDevices} />
-              {tileProvider !== "failed" && <TileLayer
+            <MapContainer
+              center={defaultCenter}
+              zoom={12}
+              minZoom={MIN_MAP_ZOOM}
+              maxZoom={MAX_MAP_ZOOM}
+              scrollWheelZoom
+              worldCopyJump={false}
+              maxBounds={WORLD_BOUNDS}
+              maxBoundsViscosity={1}
+              style={{ height: "100%", width: "100%" }}
+            >
+              <MapViewport devices={locatedDevices} fitRequest={fitRequest} />
+              <TileLayer
                 key={tileProvider}
-                url={tileProvider === "osm" ? "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"}
+                noWrap
+                url={tileProvider === "osm" ? OSM_TILES : CARTO_TILES}
                 subdomains={tileProvider === "osm" ? "abc" : "abcd"}
                 attribution={tileProvider === "osm" ? "&copy; OpenStreetMap contributors" : "&copy; OpenStreetMap &copy; CARTO"}
-                eventHandlers={{ tileerror: () => setTileProvider((current) => current !== tileProvider ? current : tileProvider === "osm" ? "carto" : "failed") }}
-              />}
+                eventHandlers={{ tileerror: handleTileError }}
+              />
               {hotspotClusters.map((cluster, index) => (
                 <CircleMarker
                   key={`hotspot-${index}-${cluster.centroid.lat}-${cluster.centroid.lng}`}

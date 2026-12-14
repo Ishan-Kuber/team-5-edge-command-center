@@ -6,6 +6,7 @@ export interface RuleMetrics {
   detectionRate: number;
   avgConfidence: number;
   confidenceMin?: number;
+  classCounts?: Record<string, number>;
 }
 
 export const DEFAULT_DEDUPE_WINDOW_MS = 60_000;
@@ -24,7 +25,7 @@ export function evaluateRule(
   // With no detections there is no confidence to judge, so don't alert on it.
   if (rule.metricType === "confidence" && metrics.detectionCount === 0) return null;
 
-  const metricValue = getMetricValue(rule.metricType, metrics);
+  const metricValue = getMetricValue(rule, metrics);
   if (!compareThreshold(metricValue, rule.operator, rule.threshold)) return null;
 
   // Property 11: every generated alert carries the required fields.
@@ -55,8 +56,8 @@ export function evaluateAllRules(
   return alerts;
 }
 
-function getMetricValue(metricType: AlertRule["metricType"], metrics: RuleMetrics): number {
-  switch (metricType) {
+function getMetricValue(rule: AlertRule, metrics: RuleMetrics): number {
+  switch (rule.metricType) {
     case "detection_count":
       return metrics.detectionCount;
     case "detection_rate":
@@ -65,6 +66,9 @@ function getMetricValue(metricType: AlertRule["metricType"], metrics: RuleMetric
       // Fire when any detection in the window falls below the minimum,
       // not only when the average does.
       return metrics.confidenceMin ?? metrics.avgConfidence;
+    case "class_count":
+      // Counts one class (e.g. dead_crop) in the window across all devices.
+      return rule.classLabel ? metrics.classCounts?.[rule.classLabel] ?? 0 : 0;
     default:
       return 0;
   }

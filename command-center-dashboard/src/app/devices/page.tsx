@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useDashboardStore } from "@/lib/store/dashboardStore";
 import { Activity, Camera, Clock3, Crosshair, MapPin, Radio, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -9,15 +9,11 @@ export default function Devices() {
 
   const devices = Object.values(useDashboardStore((state) => state.devices));
   const minFpsThreshold = useDashboardStore((state) => state.minFpsThreshold);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const [chosenDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  // Falls back to the first device until the operator picks one.
+  const selectedDeviceId = chosenDeviceId ?? devices[0]?.deviceId ?? null;
 
-  useEffect(() => {
-    if (!selectedDeviceId && devices.length > 0) {
-      setSelectedDeviceId(devices[0].deviceId);
-    }
-  }, [devices, selectedDeviceId]);
-
-  const selectedDevice = devices.find((device) => device.deviceId === (selectedDeviceId ?? devices[0]?.deviceId));
+  const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
   const classBreakdown = selectedDevice?.detections.reduce<Record<string, number>>((counts, detection) => { counts[detection.classLabel] = (counts[detection.classLabel] ?? 0) + 1; return counts; }, {}) ?? {};
   const onlineCount = devices.filter((device) => device.status === "online").length;
   const offlineCount = devices.length - onlineCount;

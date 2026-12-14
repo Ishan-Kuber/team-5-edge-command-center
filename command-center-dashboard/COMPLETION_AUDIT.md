@@ -49,3 +49,13 @@ The original plan marks the property-based tests as optional (`*`). Those option
 - Pure-module smoke checks passed for backoff cap, time-window aggregation/histogram, low-confidence alert evaluation, hotspot clustering and 5B payload normalization.
 - MQTT lifecycle simulation passed for replacing a pending client, connecting/subscribing the active client, and absorbing a late teardown error.
 - Full Next.js production build, ESLint and dependency-backed semantic TypeScript check were not run because `npm ci` could not complete: the package registry timed out and offline cache did not contain the locked Zustand package. Run those checks after installing dependencies in the user's environment.
+
+## Update: non-5B changes completed
+
+- WebSocket consumer, configuration and status UI removed. MQTT is the only telemetry path.
+- Map: auto-fit runs once when devices first appear, then only on the "Fit devices" control, so zoom and pan are kept. Tiles are non-wrapping with bounds and minimum zoom, so the world does not repeat.
+- Class-count alert rules added. Operator name is configurable in Settings and recorded on acknowledgment.
+- Long-term history: rollups (1-minute for 6 hours, 15-minute up to 7 days) back the 1h/24h aggregates, device 24h stats and all history charts.
+- Raw telemetry persistence reduced to the last 15 minutes, which keeps browser storage within quota.
+- Lint: 0 problems. Tests: 65 passing across 8 files.
+- Remaining items depend on Team 5B's payload and are listed in the 5B request.
