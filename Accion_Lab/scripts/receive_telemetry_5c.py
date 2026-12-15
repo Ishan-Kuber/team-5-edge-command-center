@@ -6,6 +6,8 @@ from full-frame pseudo-box classification alerts, and prints real-time dashboard
 """
 
 import argparse
+import os
+import ssl
 from datetime import datetime
 import json
 import sys
@@ -47,7 +49,22 @@ def on_message(client, userdata, msg):
         log_print(f"[ERROR] Corrupt JSON payload: {e}")
         return
 
+    if "/status/" in msg.topic:
+        dev_id = data.get("device_id", "unknown")
+        status = data.get("status", "unknown")
+        reason = data.get("reason")
+        reason_str = f" | reason={reason}" if reason else ""
+        log_print(
+            f"[STATUS] #{userdata['count']:04d} | Device: {dev_id} | Status: {status.upper()}"
+            f"{reason_str} | FPS: {data.get('fps', 0.0)} | Buf: {data.get('buffer_size', 0)}"
+        )
+        return
+
     frame_id = data.get("frame_id", "unknown")
+    device_id = data.get("device_id", "unknown")
+    seq = data.get("seq", 0)
+    fps = data.get("fps", 0.0)
+    replayed = data.get("replayed", False)
     domain = data.get("domain", "unknown").upper()
     model = data.get("model_name", data.get("model_version", "EdgeModel"))
     latency_ms = data.get("latency_ms", data.get("inference_time_ms", 0.0))
@@ -70,7 +87,10 @@ def on_message(client, userdata, msg):
             pseudos.append(b.get("is_pseudo_box", False))
 
     log_print("-" * 80)
-    log_print(f"RECEIVE #{userdata['count']:04d} | Frame: {frame_id} | Domain: {domain} | Model: {model} | Latency: {latency_ms:.1f}ms")
+    log_print(
+        f"RECEIVE #{userdata['count']:04d} | Device: {device_id} (seq={seq}, fps={fps:.1f}, replayed={replayed}) "
+        f"| Frame: {frame_id} | Domain: {domain} | Model: {model} | Latency: {latency_ms:.1f}ms"
+    )
     log_print(f"Timestamp: {timestamp}")
 
     if not boxes:
@@ -103,9 +123,15 @@ def on_message(client, userdata, msg):
 def main():
     parser = argparse.ArgumentParser(description="Team 5C MQTT Telemetry Receiver")
     parser.add_argument("--broker", type=str, default="broker.hivemq.com", help="MQTT broker host (default: broker.hivemq.com)")
-    parser.add_argument("--port", type=int, default=1883, help="MQTT broker port (default: 1883)")
-    parser.add_argument("--topic", type=str, default="telemetry/edge/team5b/inference", help="MQTT topic")
+    parser.add_argument("--port", type=int, default=None, help="MQTT broker port (default: 1883, or 8883 with --tls)")
+    parser.add_argument("--tls", action="store_true", default=os.environ.get("MQTT_TLS", "").lower() in ("1", "true", "yes"),
+                        help="Connect over TLS with certificate verification. Also MQTT_TLS=1")
+    parser.add_argument("--ca-certs", type=str, default=os.environ.get("MQTT_CA_CERTS") or None,
+                        help="CA bundle for broker certificate verification (default: system trust store)")
+    parser.add_argument("--topic", type=str, default="accionlab/team5b/f6c42d8a91b73e50/#", help="MQTT topic")
     args = parser.parse_args()
+    if args.port is None:
+        args.port = 8883 if args.tls else 1883
 
     print("=" * 80)
     print("TEAM 5C: REAL-TIME MQTT TELEMETRY RECEIVER")
@@ -117,6 +143,13 @@ def main():
     client = mqtt.Client(client_id="team_5c_dashboard_receiver", userdata=userdata)
     client.on_connect = on_connect
     client.on_message = on_message
+    user = os.environ.get("MQTT_USERNAME") or None
+    if user:
+        if not args.tls:
+            sys.exit("Refusing to send MQTT credentials without --tls.")
+        client.username_pw_set(user, os.environ.get("MQTT_PASSWORD") or None)
+    if args.tls:
+        client.tls_set(ca_certs=args.ca_certs, cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLS_CLIENT)
 
     try:
         client.connect(args.broker, args.port, 60)

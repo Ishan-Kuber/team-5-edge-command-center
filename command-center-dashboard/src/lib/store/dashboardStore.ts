@@ -95,7 +95,9 @@ function writeSave(payload: {
       STORAGE_KEY,
       JSON.stringify({
         version: 2,
-        telemetry: payload.telemetry.filter((m) => m.timestamp >= cutoff).slice(-PERSIST_RAW_MAX),
+        // Frame thumbnails are large (~25 KB each) and would exhaust localStorage; keep them in memory only.
+        telemetry: payload.telemetry.filter((m) => m.timestamp >= cutoff).slice(-PERSIST_RAW_MAX)
+          .map((m) => ({ ...m, frameThumbnailJpegB64: undefined })),
         rollups: payload.rollups.toArray(),
         alertRules: payload.alertRules,
         alerts: payload.alerts.slice(-PERSIST_ALERTS_MAX),
@@ -134,7 +136,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
   offlineTimeoutMs: DEFAULT_OFFLINE_TIMEOUT_MS,
   minFpsThreshold: DEFAULT_MIN_FPS,
   telemetryBuffer: [],
-  maxBufferSize: 10_000,
+  maxBufferSize: 2_000,
   rollups: new RollupStore(),
   rollupVersion: 0,
   aggregations: {},

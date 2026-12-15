@@ -89,15 +89,54 @@ class InferenceResult(BaseModel):
     detections: List[Detection] = Field(default_factory=list)
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
-    def to_telemetry_payload(self) -> Dict[str, Any]:
-        """Formats output according to the agreed Team 5C edge telemetry specification."""
-        return {
+    def to_telemetry_payload(
+        self,
+        device_id: str = "edge-default-01",
+        seq: int = 1,
+        schema_version: str = "1.1",
+        published_at: Optional[str] = None,
+        replayed: bool = False,
+        runtime: str = "pytorch",
+        location: Optional[Dict[str, Any]] = None,
+        fps: float = 0.0,
+        image_width: Optional[int] = None,
+        image_height: Optional[int] = None,
+        frame_thumbnail_jpeg_b64: Optional[str] = None,
+        device_metrics: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Formats output according to the agreed Team 5C edge telemetry v1.1 specification."""
+        orig_dims = self.metadata.get("orig_dimensions")
+        resolved_w = image_width if image_width is not None else (int(orig_dims[0]) if orig_dims and len(orig_dims) >= 2 else 640)
+        resolved_h = image_height if image_height is not None else (int(orig_dims[1]) if orig_dims and len(orig_dims) >= 2 else 640)
+
+        resolved_location = location or {"lat": 0.0, "lng": 0.0, "source": "simulated"}
+        resolved_pub_at = published_at or datetime.now(timezone.utc).isoformat()
+        total_ms = self.preprocess_time_ms + self.inference_time_ms + self.postprocess_time_ms
+
+        payload: Dict[str, Any] = {
+            "schema_version": schema_version,
+            "device_id": device_id,
+            "seq": int(seq),
             "frame_id": self.frame_id,
             "timestamp": self.timestamp,
+            "published_at": resolved_pub_at,
+            "replayed": bool(replayed),
             "domain": self.domain,
             "model_name": self.model_name,
             "model_version": self.model_version,
+            "runtime": runtime,
+            "location": {
+                "lat": float(resolved_location["lat"]),
+                "lng": float(resolved_location["lng"]),
+                "source": str(resolved_location.get("source", "simulated")),
+            },
+            "image_width": resolved_w,
+            "image_height": resolved_h,
+            "fps": round(float(fps), 2),
             "latency_ms": round(self.inference_time_ms, 2),
+            "preprocess_ms": round(self.preprocess_time_ms, 2),
+            "postprocess_ms": round(self.postprocess_time_ms, 2),
+            "total_latency_ms": round(total_ms, 2),
             "bounding_boxes": [
                 [round(d.box.x_min, 4), round(d.box.y_min, 4), round(d.box.x_max, 4), round(d.box.y_max, 4)]
                 for d in self.detections
@@ -106,4 +145,13 @@ class InferenceResult(BaseModel):
             "global_class_ids": [d.global_class_id for d in self.detections],
             "confidence_scores": [round(d.confidence, 4) for d in self.detections],
             "pseudo_box_flags": [d.box.is_pseudo_box for d in self.detections],
+            "device_metrics": device_metrics or {
+                "cpu_percent": 0.0,
+                "mem_mb": 0.0,
+                "buffer_size": 0,
+                "connection_state": "DISCONNECTED",
+            },
         }
+        if frame_thumbnail_jpeg_b64 is not None:
+            payload["frame_thumbnail_jpeg_b64"] = frame_thumbnail_jpeg_b64
+        return payload

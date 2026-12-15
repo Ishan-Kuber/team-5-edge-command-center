@@ -1,0 +1,104 @@
+diff -ruN a/next.config.ts b/next.config.ts
+--- a/next.config.ts	2026-12-02 17:48:15.000000000 +0000
++++ b/next.config.ts	2026-12-15 16:22:16.831180802 +0000
+@@ -5,6 +5,17 @@
+   turbopack: { root: path.resolve(__dirname) },
+   // Permit the LAN address used to open the dev server from another device.
+   allowedDevOrigins: ["192.168.1.37"],
++  async headers() {
++    return [{
++      source: "/:path*",
++      headers: [
++        { key: "X-Content-Type-Options", value: "nosniff" },
++        { key: "X-Frame-Options", value: "DENY" },
++        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
++        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
++      ],
++    }];
++  },
+ };
+ 
+ export default nextConfig;
+diff -ruN a/src/app/api/auth/login/route.ts b/src/app/api/auth/login/route.ts
+--- a/src/app/api/auth/login/route.ts	2026-12-15 15:05:11.000000000 +0000
++++ b/src/app/api/auth/login/route.ts	2026-12-15 16:22:16.829861349 +0000
+@@ -3,8 +3,18 @@
+ import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth/session";
+ import { clearFailures, isLocked, registerFailure } from "@/lib/auth/rate-limit";
+ 
++/**
++ * Rate-limit key. x-forwarded-for is client-controlled, so it is only trusted when a reverse
++ * proxy we run sets it (TRUST_PROXY=true). Otherwise all attempts share one bucket, which
++ * cannot be bypassed by spoofing a header.
++ */
++function rateLimitKey(request: Request): string {
++  if (process.env.TRUST_PROXY !== "true") return "global";
++  return request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
++}
++
+ export async function POST(request: Request) {
+-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
++  const ip = rateLimitKey(request);
+   if (isLocked(ip)) {
+     return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+   }
+diff -ruN a/src/app/connection-config.ts b/src/app/connection-config.ts
+--- a/src/app/connection-config.ts	2026-12-15 14:51:18.000000000 +0000
++++ b/src/app/connection-config.ts	2026-12-15 16:22:16.830527612 +0000
+@@ -1,22 +1,22 @@
+-/**
+- * Team 5B handoff defaults.
+- * Their checked-in emitter publishes to broker.hivemq.com:1883. The browser
+- * dashboard reads the same topics over HiveMQ's secure WebSocket listener.
+- * Override with NEXT_PUBLIC_MQTT_BROKER_URL / NEXT_PUBLIC_MQTT_TOPICS.
+- */
+-function isBrowserWebSocketUrl(value: string): boolean {
+-  if (!value || value.includes("<") || value.includes(">")) return false;
+-  try {
+-    const parsed = new URL(value);
+-    return (parsed.protocol === "ws:" || parsed.protocol === "wss:") &&
+-      !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+-  } catch { return false; }
+-}
+-
+-export const mqttBrokerUrl = (process.env.NEXT_PUBLIC_MQTT_BROKER_URL ??
+-  "wss://broker.hivemq.com:8884/mqtt").trim();
+-export const mqttTopics = (process.env.NEXT_PUBLIC_MQTT_TOPICS ??
+-  "telemetry/edge/team5b/inference,edge/telemetry/#").split(",")
+-  .map((topic) => topic.trim()).filter((topic) => topic.length > 0 && !topic.includes("<") && !topic.includes(">"));
+-export const hasMqttConfig = isBrowserWebSocketUrl(mqttBrokerUrl) && mqttTopics.length > 0;
+-export const telemetryMode = (process.env.NEXT_PUBLIC_TELEMETRY_MODE ?? "relay") as "relay" | "direct";
++/**
++ * Team 5B v1.1 handoff defaults (final topic prefix f6c42d8a91b73e50).
++ * Their emitter publishes to broker.hivemq.com; the browser dashboard reads the same
++ * inference topic over HiveMQ's secure WebSocket listener.
++ * Override with NEXT_PUBLIC_MQTT_BROKER_URL / NEXT_PUBLIC_MQTT_TOPICS.
++ */
++function isBrowserWebSocketUrl(value: string): boolean {
++  if (!value || value.includes("<") || value.includes(">")) return false;
++  try {
++    const parsed = new URL(value);
++    return (parsed.protocol === "ws:" || parsed.protocol === "wss:") &&
++      !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
++  } catch { return false; }
++}
++
++export const mqttBrokerUrl = (process.env.NEXT_PUBLIC_MQTT_BROKER_URL ??
++  "wss://broker.hivemq.com:8884/mqtt").trim();
++export const mqttTopics = (process.env.NEXT_PUBLIC_MQTT_TOPICS ??
++  "accionlab/team5b/f6c42d8a91b73e50/inference").split(",")
++  .map((topic) => topic.trim()).filter((topic) => topic.length > 0 && !topic.includes("<") && !topic.includes(">"));
++export const hasMqttConfig = isBrowserWebSocketUrl(mqttBrokerUrl) && mqttTopics.length > 0;
++export const telemetryMode = (process.env.NEXT_PUBLIC_TELEMETRY_MODE ?? "relay") as "relay" | "direct";
+diff -ruN a/src/lib/telemetry/relay-server.ts b/src/lib/telemetry/relay-server.ts
+--- a/src/lib/telemetry/relay-server.ts	2026-12-15 14:49:02.000000000 +0000
++++ b/src/lib/telemetry/relay-server.ts	2026-12-15 16:22:16.830824854 +0000
+@@ -10,7 +10,7 @@
+ const listeners = new Set<Listener>();
+ 
+ function topics(): string[] {
+-  return (process.env.MQTT_RELAY_TOPICS ?? "")
++  return (process.env.MQTT_RELAY_TOPICS || "accionlab/team5b/f6c42d8a91b73e50/inference")
+     .split(",").map((t) => t.trim()).filter(Boolean);
+ }
+ 

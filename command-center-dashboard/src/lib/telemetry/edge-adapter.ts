@@ -44,6 +44,9 @@ export function adaptEdgePayload(data: unknown): TelemetryMessage | null {
   const hasReportedLocation = !!payloadLocation && isNum(payloadLocation.lat) && isNum(payloadLocation.lng);
   const location = hasReportedLocation ? { lat: payloadLocation!.lat as number, lng: payloadLocation!.lng as number } : (DOMAIN_LOCATIONS[domain] ?? FALLBACK_LOCATION);
   const reportedFps = isNum(data.fps) ? data.fps : isNum(data.frames_per_second) ? data.frames_per_second : null;
+  const thumbRaw = data.frame_thumbnail_jpeg_b64;
+  const frameThumbnailJpegB64 = typeof thumbRaw === "string" && thumbRaw.length <= 40_000 && /^[A-Za-z0-9+/=]+$/.test(thumbRaw)
+    ? thumbRaw : undefined;
   return {
     deviceId, timestamp: toMilliseconds(data.timestamp), location, detections,
     metrics: { fps: reportedFps ?? (latencyMs > 0 ? Math.round((1000 / latencyMs) * 10) / 10 : 0), latencyMs, status: "online" },
@@ -51,6 +54,7 @@ export function adaptEdgePayload(data: unknown): TelemetryMessage | null {
     modelName: typeof data.model_name === "string" ? data.model_name : undefined,
     locationSource: hasReportedLocation ? "reported" : "illustrative",
     fpsSource: reportedFps === null ? "estimated_from_latency" : "reported",
+    frameThumbnailJpegB64,
   };
 }
 export function normalizeTelemetry(data: unknown): TelemetryMessage | null {

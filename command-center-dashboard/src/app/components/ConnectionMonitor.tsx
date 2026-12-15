@@ -1,21 +1,32 @@
 "use client";
-
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Radio, RotateCw } from "lucide-react";
 import { MqttConsumer } from "@/lib/telemetry/mqtt-consumer";
+import { RelayTelemetryConsumer } from "@/lib/telemetry/relay-consumer";
 import { useDashboardStore } from "@/lib/store/dashboardStore";
-import type { ConnectionState, ConnectionStatus, TelemetryMessage } from "@/lib/types";
-import { hasMqttConfig, mqttBrokerUrl, mqttTopics } from "../connection-config";
+import type {
+  ConnectionState,
+  ConnectionStatus,
+  TelemetryConsumer,
+  TelemetryMessage,
+} from "@/lib/types";
+import { hasMqttConfig, mqttBrokerUrl, mqttTopics, telemetryMode } from "../connection-config";
 
 const RECONNECT_NOTICE_MS = 30_000;
 const FAILURE_NOTICE_MS = 60_000;
 
-// If no valid Team 5B telemetry arrives for 10 seconds, show MQTT as
-// disconnected even if the HiveMQ socket itself remains connected.
-const MQTT_TELEMETRY_TIMEOUT_MS = 10_000;
+// If no valid Team 5B telemetry arrives for 10 seconds, show the feed as
+// disconnected even if the socket itself remains connected.
+const TELEMETRY_TIMEOUT_MS = 10_000;
 
 const DEDUPE_TTL_MS = 30_000;
 const MAX_DEDUPE_ENTRIES = 2_000;
+
+// Relay mode reads from our authenticated server; direct mode talks to the broker.
+const relayMode = telemetryMode === "relay";
+const telemetryEnabled = relayMode || hasMqttConfig;
+const transportLabel = relayMode ? "telemetry stream" : "MQTT";
 
 interface LinkState {
   status: ConnectionStatus;
@@ -49,10 +60,14 @@ export default function ConnectionMonitor() {
   const setMqttConnected = useDashboardStore((state) => state.setMqttConnected);
   const refreshDeviceStatuses = useDashboardStore((state) => state.refreshDeviceStatuses);
   const hydratePersistentState = useDashboardStore((state) => state.hydratePersistentState);
+  const router = useRouter();
+  const pathname = usePathname();
+  // No live stream on the sign-in page: it would just get a 401 and redirect to itself.
+  const enabled = telemetryEnabled && pathname !== "/login";
 
-  const consumer = useRef<MqttConsumer | null>(null);
+  const consumer = useRef<TelemetryConsumer | null>(null);
   const seenMessages = useRef(new Map<string, number>());
-  // Tracks actual incoming telemetry, not the HiveMQ socket connection.
+  // Tracks actual incoming telemetry, not the socket connection.
   const lastTelemetryAt = useRef<number | null>(null);
 
   const [link, setLink] = useState<LinkState>({
@@ -89,13 +104,15 @@ export default function ConnectionMonitor() {
 
   useEffect(() => {
     hydratePersistentState();
-    if (!hasMqttConfig) return;
+    if (!enabled) return;
 
-    const client = new MqttConsumer({
-      brokerUrl: mqttBrokerUrl,
-      topics: mqttTopics,
-      reconnectMaxInterval: 30_000,
-    });
+    const client: TelemetryConsumer = relayMode
+      ? new RelayTelemetryConsumer(undefined, 30_000, () => router.replace("/login"))
+      : new MqttConsumer({
+          brokerUrl: mqttBrokerUrl,
+          topics: mqttTopics,
+          reconnectMaxInterval: 30_000,
+        });
     consumer.current = client;
 
     const removeStatus = client.onStatusChange((state: ConnectionState) => {
@@ -105,7 +122,7 @@ export default function ConnectionMonitor() {
         lastError: state.lastError,
         disconnectedSince: connected ? null : current.disconnectedSince ?? Date.now(),
       }));
-      // Broker connectivity is not proof that Team 5B is publishing.
+      // A connected transport is not proof that Team 5B is publishing.
       if (!connected) {
         lastTelemetryAt.current = null;
         setMqttConnected(false);
@@ -122,17 +139,17 @@ export default function ConnectionMonitor() {
       lastTelemetryAt.current = null;
       setMqttConnected(false);
     };
-  }, [receiveTelemetry, setMqttConnected, hydratePersistentState]);
+  }, [receiveTelemetry, setMqttConnected, hydratePersistentState, router, enabled]);
 
-  // Mark MQTT disconnected when Team 5B stops publishing.
+  // Mark the feed disconnected when Team 5B stops publishing.
   useEffect(() => {
-    if (!hasMqttConfig) return;
+    if (!enabled) return;
     const timer = window.setInterval(() => {
       const last = lastTelemetryAt.current;
-      setMqttConnected(last !== null && Date.now() - last < MQTT_TELEMETRY_TIMEOUT_MS);
+      setMqttConnected(last !== null && Date.now() - last < TELEMETRY_TIMEOUT_MS);
     }, 1_000);
     return () => window.clearInterval(timer);
-  }, [setMqttConnected]);
+  }, [setMqttConnected, enabled]);
 
   // Device online/offline is re-evaluated every 2 seconds (Req 6.2, 10 s bound).
   useEffect(() => {
@@ -140,7 +157,8 @@ export default function ConnectionMonitor() {
     return () => window.clearInterval(timer);
   }, [refreshDeviceStatuses]);
 
-  const isDisconnected = hasMqttConfig && link.status !== "connected" && link.disconnectedSince !== null;
+  const isDisconnected =
+    enabled && link.status !== "connected" && link.disconnectedSince !== null;
 
   useEffect(() => {
     if (!isDisconnected) return;
@@ -171,12 +189,22 @@ export default function ConnectionMonitor() {
       aria-live={isFailure ? "assertive" : "polite"}
     >
       <div className="flex items-start gap-3">
-        <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${isFailure ? "cc-critical-soft cc-critical" : "cc-warning-soft cc-warning"}`}>
-          {isFailure ? <AlertTriangle className="size-4" aria-hidden="true" /> : <RotateCw className="size-4 animate-spin" aria-hidden="true" />}
+        <span
+          className={`grid size-9 shrink-0 place-items-center rounded-xl ${
+            isFailure ? "cc-critical-soft cc-critical" : "cc-warning-soft cc-warning"
+          }`}
+        >
+          {isFailure ? (
+            <AlertTriangle className="size-4" aria-hidden="true" />
+          ) : (
+            <RotateCw className="size-4 animate-spin" aria-hidden="true" />
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">
-            {isFailure ? "Still unable to connect to MQTT" : "Trying to reconnect to MQTT…"}
+            {isFailure
+              ? `Still unable to connect to the ${transportLabel}`
+              : `Trying to reconnect to the ${transportLabel}…`}
           </p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             {isFailure

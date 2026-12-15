@@ -1,0 +1,97 @@
+diff -ruN a/src/app/devices/page.tsx b/src/app/devices/page.tsx
+--- a/src/app/devices/page.tsx	2026-12-14 20:08:52.000000000 +0000
++++ b/src/app/devices/page.tsx	2026-12-15 17:41:40.184247910 +0000
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useState } from "react";
++import { useMemo, useState } from "react";
+ import { useDashboardStore } from "@/lib/store/dashboardStore";
+ import { Activity, Camera, Clock3, Crosshair, MapPin, Radio, Video } from "lucide-react";
+ import type { LucideIcon } from "lucide-react";
+@@ -9,11 +9,20 @@
+ 
+   const devices = Object.values(useDashboardStore((state) => state.devices));
+   const minFpsThreshold = useDashboardStore((state) => state.minFpsThreshold);
++  const telemetryBuffer = useDashboardStore((state) => state.telemetryBuffer);
+   const [chosenDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+   // Falls back to the first device until the operator picks one.
+   const selectedDeviceId = chosenDeviceId ?? devices[0]?.deviceId ?? null;
+ 
+   const selectedDevice = devices.find((device) => device.deviceId === selectedDeviceId);
++  // Most recent frame thumbnail for the selected device (newest messages are at the end of the buffer).
++  const latestFrame = useMemo(() => {
++    for (let i = telemetryBuffer.length - 1; i >= 0; i--) {
++      const m = telemetryBuffer[i];
++      if (m.deviceId === selectedDeviceId && m.frameThumbnailJpegB64) return m.frameThumbnailJpegB64;
++    }
++    return undefined;
++  }, [telemetryBuffer, selectedDeviceId]);
+   const classBreakdown = selectedDevice?.detections.reduce<Record<string, number>>((counts, detection) => { counts[detection.classLabel] = (counts[detection.classLabel] ?? 0) + 1; return counts; }, {}) ?? {};
+   const onlineCount = devices.filter((device) => device.status === "online").length;
+   const offlineCount = devices.length - onlineCount;
+@@ -144,11 +153,16 @@
+               <div className="flex items-center justify-between gap-3">
+                 <div>
+                   <p className="text-sm font-medium text-foreground">Detection frame overlay</p>
+-                  <p className="mt-1 text-xs text-muted-foreground">Normalized 5B coordinates · schematic frame, not a source image</p>
++                  <p className="mt-1 text-xs text-muted-foreground">{latestFrame ? "Latest frame from 5B · boxes are normalized 5B coordinates" : "Normalized 5B coordinates · no frame received yet (schematic)"}</p>
+                 </div>
+                 <Crosshair className="size-4 text-muted-foreground" aria-hidden="true" />
+               </div>
+               <div className="relative mt-4 aspect-[16/8] min-h-36 overflow-hidden rounded-lg border border-border bg-[linear-gradient(135deg,#172b35,#263d49)]">
++                {latestFrame && (
++                  // object-fill keeps normalized box coordinates aligned with the frame.
++                  // eslint-disable-next-line @next/next/no-img-element
++                  <img src={`data:image/jpeg;base64,${latestFrame}`} alt="" className="absolute inset-0 h-full w-full object-fill" />
++                )}
+                 <div className="absolute inset-0 opacity-20" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.22) 1px,transparent 1px)", backgroundSize: "10% 10%" }} />
+                 {selectedDevice.detections.length === 0 && <div className="absolute inset-0 grid place-items-center text-xs text-white/70">No detections in latest frame</div>}
+                 {selectedDevice.detections.map((detection, index) => detection.pseudoBox ? (
+diff -ruN a/src/lib/store/dashboardStore.ts b/src/lib/store/dashboardStore.ts
+--- a/src/lib/store/dashboardStore.ts	2026-12-14 20:08:52.000000000 +0000
++++ b/src/lib/store/dashboardStore.ts	2026-12-15 17:41:40.183239400 +0000
+@@ -95,7 +95,9 @@
+       STORAGE_KEY,
+       JSON.stringify({
+         version: 2,
+-        telemetry: payload.telemetry.filter((m) => m.timestamp >= cutoff).slice(-PERSIST_RAW_MAX),
++        // Frame thumbnails are large (~25 KB each) and would exhaust localStorage; keep them in memory only.
++        telemetry: payload.telemetry.filter((m) => m.timestamp >= cutoff).slice(-PERSIST_RAW_MAX)
++          .map((m) => ({ ...m, frameThumbnailJpegB64: undefined })),
+         rollups: payload.rollups.toArray(),
+         alertRules: payload.alertRules,
+         alerts: payload.alerts.slice(-PERSIST_ALERTS_MAX),
+diff -ruN a/src/lib/telemetry/edge-adapter.ts b/src/lib/telemetry/edge-adapter.ts
+--- a/src/lib/telemetry/edge-adapter.ts	2026-12-14 20:36:55.000000000 +0000
++++ b/src/lib/telemetry/edge-adapter.ts	2026-12-15 17:41:40.182835386 +0000
+@@ -44,6 +44,9 @@
+   const hasReportedLocation = !!payloadLocation && isNum(payloadLocation.lat) && isNum(payloadLocation.lng);
+   const location = hasReportedLocation ? { lat: payloadLocation!.lat as number, lng: payloadLocation!.lng as number } : (DOMAIN_LOCATIONS[domain] ?? FALLBACK_LOCATION);
+   const reportedFps = isNum(data.fps) ? data.fps : isNum(data.frames_per_second) ? data.frames_per_second : null;
++  const thumbRaw = data.frame_thumbnail_jpeg_b64;
++  const frameThumbnailJpegB64 = typeof thumbRaw === "string" && thumbRaw.length <= 40_000 && /^[A-Za-z0-9+/=]+$/.test(thumbRaw)
++    ? thumbRaw : undefined;
+   return {
+     deviceId, timestamp: toMilliseconds(data.timestamp), location, detections,
+     metrics: { fps: reportedFps ?? (latencyMs > 0 ? Math.round((1000 / latencyMs) * 10) / 10 : 0), latencyMs, status: "online" },
+@@ -51,6 +54,7 @@
+     modelName: typeof data.model_name === "string" ? data.model_name : undefined,
+     locationSource: hasReportedLocation ? "reported" : "illustrative",
+     fpsSource: reportedFps === null ? "estimated_from_latency" : "reported",
++    frameThumbnailJpegB64,
+   };
+ }
+ export function normalizeTelemetry(data: unknown): TelemetryMessage | null {
+diff -ruN a/src/lib/types.ts b/src/lib/types.ts
+--- a/src/lib/types.ts	2026-12-14 20:36:55.000000000 +0000
++++ b/src/lib/types.ts	2026-12-15 17:41:40.182334860 +0000
+@@ -8,6 +8,8 @@
+   domain?: string;
+   frameId?: string;
+   modelName?: string;
++  // Optional JPEG thumbnail of the analysed frame (base64, <=320 px, from 5B). Never persisted.
++  frameThumbnailJpegB64?: string;
+   locationSource?: "reported" | "illustrative";
+   fpsSource?: "reported" | "estimated_from_latency";
+ }

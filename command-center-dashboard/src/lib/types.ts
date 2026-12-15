@@ -8,6 +8,8 @@ export interface TelemetryMessage {
   domain?: string;
   frameId?: string;
   modelName?: string;
+  // Optional JPEG thumbnail of the analysed frame (base64, <=320 px, from 5B). Never persisted.
+  frameThumbnailJpegB64?: string;
   locationSource?: "reported" | "illustrative";
   fpsSource?: "reported" | "estimated_from_latency";
 }

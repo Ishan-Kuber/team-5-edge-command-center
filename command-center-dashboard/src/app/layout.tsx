@@ -6,6 +6,7 @@ import { Activity } from "lucide-react";
 import ConnectionMonitor from "./components/ConnectionMonitor";
 import DashboardNavigation from "./components/DashboardNavigation";
 import ThemeToggle from "./components/ThemeToggle";
+import SignOutButton from "./components/SignOutButton";
 import LiveStatus from "./components/LiveStatus";
 import AlertNotification from "./components/AlertNotification";
 import "./globals.css";
@@ -60,6 +61,7 @@ export default function RootLayout({
                 <div className="flex shrink-0 items-center gap-2">
                   <LiveStatus />
                   <ThemeToggle />
+                  <SignOutButton />
                 </div>
               </div>
 

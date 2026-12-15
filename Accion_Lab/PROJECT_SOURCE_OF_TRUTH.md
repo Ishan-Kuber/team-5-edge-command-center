@@ -148,7 +148,7 @@ CLASS_MAPPING_TABLE = {
 ### Outstanding External Dependencies:
 1. **Team 5A:** Transmission of validation subsets and `data.yaml` descriptors.
 2. **Model Owners (Agriculture, Ships, Electronics):** Delivery of training notebooks (`.ipynb`), `args.yaml`, and original checkpoints.
-3. **Team 5C:** Sign-off on MQTT topic names (`telemetry/edge/team5b/inference`), JSON schema types, and timestamp formats (ISO 8601 vs. Unix epoch ms).
+3. **Team 5C:** Signed off on MQTT topic scheme (`accionlab/team5b/f6c42d8a91b73e50/inference` & `/status/<device_id>`), v1.1 JSON schema (`docs/TELEMETRY_CONTRACT.md`, `telemetry_schema.json`), and ISO-8601 UTC timestamps (`broker.hivemq.com:1883` TCP / `wss://broker.hivemq.com:8884/mqtt`).
 
 ---
 
@@ -201,7 +201,7 @@ Historical figures recorded from earlier project documentation vs. local verific
 | Electronics `data.yaml` & Notebook | Space Electronics Model Owner | MEDIUM | **EMBEDDED EXTRACTED** | 2026-10-11 | Classes & params recovered from ckpt; notebook optional for audit |
 | Validation Sample Images & Labels (All 3 Domains) | Team 5A / Model Owners | **HIGH** | **RECEIVED & VERIFIED** | 2026-10-17 | `Synthline/` (2,742 images, 2,474 YOLO label files across all 3 domains) |
 | Original Training `results.csv` / Baseline Metrics | Model Owners | MEDIUM | **AWAITING** | - | Needed to establish reference baseline mAP |
-| Team 5C MQTT Schema & Broker Spec | Team 5C Lead | HIGH | **AWAITING** | - | Broker host/port, topic naming, and payload JSON contract |
+| Team 5C MQTT Schema & Broker Spec | Team 5C Lead | HIGH | **SIGNED OFF (v1.1)** | 2026-12-15 | `broker.hivemq.com` (`1883`/`8884`), `accionlab/team5b/f6c42d8a91b73e50/#`, `docs/TELEMETRY_CONTRACT.md` |
 | Original Written Requirements Doc | Project Lead | MEDIUM | **AWAITING** | - | For formal audit sign-off |
 
 ---
@@ -328,7 +328,7 @@ The automated training pipeline will be built incrementally, targeting the **Shi
 | **RSK-04** | Synthetic Data Pseudo-Bounding Boxes | MEDIUM | MEDIUM | Implement automated bounding box geometry validation to detect full-image boxes. | Data Eng | **MONITORED** |
 | **RSK-05** | Checkpoint Deserialization Vulnerabilities | LOW | HIGH | Inspect checkpoint structure safely; avoid unsafe pickle loading of unverified files. | Security / MLOps | **MITIGATED (SAFE UNPICKLER USED)** |
 | **RSK-06** | Hardware Incompatibility for TensorRT (Host CPU-only) | HIGH | HIGH | Host confirmed `torch.cuda.is_available() == False`. Standardize on ONNX Runtime CPU for local testing; isolate TensorRT build to remote/edge CUDA targets. | Edge Eng | **CONFIRMED & MITIGATED** |
-| **RSK-07** | MQTT Telemetry Schema Mismatch with Team 5C | HIGH | HIGH | Formalize schema early and validate against sample JSON fixtures before integration. | Systems Eng | **ACTIVE** |
+| **RSK-07** | MQTT Telemetry Schema Mismatch with Team 5C | HIGH | LOW | Formalized v1.1 contract (`docs/TELEMETRY_CONTRACT.md`, `telemetry_schema.json`) and 1,080-msg fixture (`fixtures/telemetry_sample.jsonl`). | Systems Eng | **RESOLVED** |
 | **RSK-08** | Memory Exhaustion when Loading 3 Models Simultaneously | MEDIUM | HIGH | Implement lazy loading in domain router; unload inactive models if memory budget is tight. | Edge Eng | **PLANNED** |
 
 ---

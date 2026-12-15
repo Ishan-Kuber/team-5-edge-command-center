@@ -1,0 +1,103 @@
+# Simulated Edge Devices Configuration for Team 5B Telemetry v1.1
+# 9 devices total (3 per domain): 2 clustered within ~10 km + 1 geographically separated
+
+broker:
+  host: "broker.hivemq.com"
+  tcp_port: 1883
+  wss_url: "wss://broker.hivemq.com:8884/mqtt"
+  topic_prefix: "accionlab/team5b/f6c42d8a91b73e50"
+  qos: 1
+
+devices:
+  # --- Agriculture Domain (Pune cluster ~4.5 km apart + Nagpur distant) ---
+  - device_id: "edge-agri-01"
+    domain: "agriculture"
+    model_name: "agriculture_yolov8n"
+    location:
+      lat: 18.5204
+      lng: 73.8567
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/agriculture robotics/agriculture_final_dataset/images/test"
+
+  - device_id: "edge-agri-02"
+    domain: "agriculture"
+    model_name: "agriculture_yolov8n"
+    location:
+      lat: 18.5512
+      lng: 73.8840
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/agriculture robotics/agriculture_final_dataset/images/test"
+
+  - device_id: "edge-agri-03"
+    domain: "agriculture"
+    model_name: "agriculture_yolov8n"
+    location:
+      lat: 21.1458
+      lng: 79.0882
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/agriculture robotics/agriculture_final_dataset/images/test"
+
+  # --- Maritime Ships Domain (Mumbai Harbour cluster ~5 km apart + Kochi distant) ---
+  - device_id: "edge-ships-01"
+    domain: "ships"
+    model_name: "ships_yolo26n"
+    location:
+      lat: 18.9489
+      lng: 72.9500
+      source: "simulated"
+    moving: true
+    image_source: "Synthline/environmental defense/ship_final_dataset/images/test"
+
+  - device_id: "edge-ships-02"
+    domain: "ships"
+    model_name: "ships_yolo26n"
+    location:
+      lat: 18.9180
+      lng: 72.9150
+      source: "simulated"
+    moving: true
+    image_source: "Synthline/environmental defense/ship_final_dataset/images/test"
+
+  - device_id: "edge-ships-03"
+    domain: "ships"
+    model_name: "ships_yolo26n"
+    location:
+      lat: 9.9312
+      lng: 76.2673
+      source: "simulated"
+    moving: true
+    image_source: "Synthline/environmental defense/ship_final_dataset/images/test"
+
+  # --- Space Electronics Domain (Bengaluru cleanroom cluster ~6 km apart + Sriharikota distant) ---
+  - device_id: "edge-space-01"
+    domain: "space_electronics"
+    model_name: "space_yolo26n"
+    location:
+      lat: 12.9716
+      lng: 77.5946
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/space electronics/space_final_dataset/images/test"
+
+  - device_id: "edge-space-02"
+    domain: "space_electronics"
+    model_name: "space_yolo26n"
+    location:
+      lat: 13.0120
+      lng: 77.6320
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/space electronics/space_final_dataset/images/test"
+
+  - device_id: "edge-space-03"
+    domain: "space_electronics"
+    model_name: "space_yolo26n"
+    location:
+      lat: 13.7199
+      lng: 80.2304
+      source: "simulated"
+    moving: false
+    image_source: "Synthline/space electronics/space_final_dataset/images/test"
