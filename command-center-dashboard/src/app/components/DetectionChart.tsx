@@ -1,84 +1,12 @@
 "use client";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { useDetectionTrend } from "@/hooks/useAggregationEngine";
 import { useDashboardStore } from "@/lib/store/dashboardStore";
-import type { TelemetryMessage } from "@/lib/types";
 
-type TrendPoint = { timestamp: number; detectionCount: number };
-type TooltipProps = {
-  active?: boolean;
-  payload?: Array<{ payload?: TrendPoint }>;
-  telemetryBuffer: TelemetryMessage[];
-  selectedWindow: number;
-};
-
-function DetectionTooltip({
-  active,
-  payload,
-  telemetryBuffer,
-  selectedWindow,
-}: TooltipProps) {
-  const point = payload?.[0]?.payload;
-  if (!active || !point) return null;
-
-  const bucketSize = selectedWindow / 12;
-  const bucketStart = point.timestamp - bucketSize / 2;
-  const bucketEnd = bucketStart + bucketSize;
-  const messages = telemetryBuffer.filter(
-    (message) => message.timestamp >= bucketStart && message.timestamp < bucketEnd,
-  );
-  const deviceCount = new Set(messages.map((message) => message.deviceId)).size;
-  const confidenceValues = messages.flatMap((message) =>
-    message.detections.map((detection) => detection.confidence),
-  );
-  const averageConfidence = confidenceValues.length
-    ? confidenceValues.reduce((sum, confidence) => sum + confidence, 0) / confidenceValues.length
-    : null;
-
-  return (
-    <div className="min-w-48 rounded-xl border border-border bg-muted p-3 text-xs text-foreground shadow-2xl">
-      <p className="font-semibold text-foreground">
-        {new Date(bucketStart).toLocaleString([], {
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
-        <span className="mx-1 text-muted-foreground">–</span>
-        {new Date(bucketEnd).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-      </p>
-      <dl className="mt-3 space-y-2">
-        <div className="flex items-center justify-between gap-4">
-          <dt className="text-muted-foreground">Detections</dt>
-          <dd className="font-semibold tabular-nums text-primary">{point.detectionCount}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <dt className="text-muted-foreground">Devices reporting</dt>
-          <dd className="font-semibold tabular-nums text-foreground">{deviceCount}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <dt className="text-muted-foreground">Avg. confidence</dt>
-          <dd className="font-semibold tabular-nums text-foreground">
-            {averageConfidence === null ? "—" : `${(averageConfidence * 100).toFixed(1)}%`}
-          </dd>
-        </div>
-      </dl>
-    </div>
-  );
-}
-
+// Plain-CSS bars instead of Recharts: Recharts' axis tick reporting re-renders the chart
+// in a loop under live telemetry ("Maximum update depth exceeded").
 export default function DetectionChart() {
   const data = useDetectionTrend();
-  const telemetryBuffer = useDashboardStore((state) => state.telemetryBuffer);
   const selectedWindow = useDashboardStore((state) => state.selectedTimeWindow);
 
   if (data.length === 0) {
@@ -89,44 +17,37 @@ export default function DetectionChart() {
     );
   }
 
+  const maxCount = Math.max(1, ...data.map((point) => point.detectionCount));
+  const bucketMs = selectedWindow / 12;
+
   return (
-    <div className="h-72 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          margin={{ top: 12, right: 8, left: -18, bottom: 4 }}
-        >
-          <CartesianGrid strokeDasharray="3 5" stroke="var(--border)" vertical={false} />
-          <XAxis
-            dataKey="timestamp"
-            tickFormatter={(timestamp: number) =>
-              new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            }
-            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-            axisLine={{ stroke: "var(--border)" }}
-            tickLine={false}
-            minTickGap={24}
-          />
-          <YAxis
-            allowDecimals={false}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-            width={38}
-          />
-          <Tooltip
-            content={<DetectionTooltip telemetryBuffer={telemetryBuffer} selectedWindow={selectedWindow} />}
-            cursor={{ fill: "color-mix(in srgb, var(--primary) 9%, transparent)" }}
-          />
-          <Bar
-            dataKey="detectionCount"
-            name="Detections"
-            fill="var(--chart-1)"
-            radius={[5, 5, 0, 0]}
-            maxBarSize={32}
-          />
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="flex h-72 w-full flex-col">
+      <div className="flex flex-1 items-end gap-1 border-b border-l border-border px-2 pb-1 pt-4">
+        {data.map((point) => {
+          const start = point.timestamp - bucketMs / 2;
+          return (
+            <div
+              key={point.timestamp}
+              className="flex h-full flex-1 flex-col justify-end"
+              title={`${new Date(start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${point.detectionCount} detections`}
+            >
+              <div
+                className="w-full rounded-t"
+                style={{
+                  height: `${(point.detectionCount / maxCount) * 100}%`,
+                  background: "var(--chart-1)",
+                  minHeight: point.detectionCount > 0 ? "2px" : "0px",
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-between px-2 pt-1 text-[10px] text-muted-foreground">
+        <span>{new Date(data[0].timestamp - bucketMs / 2).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+        <span>max {maxCount}</span>
+        <span>{new Date(data[data.length - 1].timestamp + bucketMs / 2).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+      </div>
     </div>
   );
 }
