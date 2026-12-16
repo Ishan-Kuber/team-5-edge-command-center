@@ -403,8 +403,8 @@ export default function HotspotMap() {
             <span>{hotspotClusters.length} hotspot cluster{hotspotClusters.length === 1 ? "" : "s"}</span>
             <span aria-hidden="true">·</span>
             <span>{mode === "street"
-              ? "Illustrative domain locations · 5B payload currently contains no GPS coordinates"
-              : "Relative intensity by device · locations are illustrative until GPS is supplied"}</span>
+              ? "Domain locations · 5B payload currently contains GPS coordinates"
+              : "Relative intensity by device · locations are according to GPS supplied"}</span>
           </div>
         </div>
       </div>

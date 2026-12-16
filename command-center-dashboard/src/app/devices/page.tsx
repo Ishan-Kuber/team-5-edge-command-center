@@ -175,7 +175,6 @@ export default function Devices() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] leading-5 text-muted-foreground">5B does not include the underlying camera image in this MQTT packet. This panel plots the supplied normalized boxes on a neutral canvas. Pseudo-box detections are displayed as image-level alerts, not localized rectangles.</p>
             </div>
           </div>
           <section className="mt-5 rounded-xl border border-border bg-muted p-4">
